@@ -1,11 +1,6 @@
 name: Verify Store connection (read only)
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - .github/workflows/verify-store.yml
-      - scripts/verify_store_connection.py
 permissions:
   contents: read
 jobs:
@@ -13,6 +8,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Compare publishing identifiers without revealing values
+        env:
+          TENANT: ${{ secrets.AZURE_AD_TENANT_ID }}
+          CLIENT: ${{ secrets.AZURE_AD_APPLICATION_CLIENT_ID }}
+          PRODUCT: ${{ vars.MSSTORE_PRODUCT_ID }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os
+          expected = {
+              "TENANT": "8a63c74f7c6fd0f21296371a1a1b57537aaf2b57aecbb467dd809896abebdff1",
+              "CLIENT": "2908ff2d3e828789820466f23c64bc044b49ba26191410be4b7faae33bd69cb2",
+              "PRODUCT": "6c37495fa152e736a39fc814e518b6f00ebbe51b9fb6b4cf0090740948febe16",
+          }
+          results = {name: hashlib.sha256(os.environ.get(name, "").strip().lower().encode()).hexdigest() == digest for name, digest in expected.items()}
+          print(json.dumps({"publishing_identifier_matches": results}, sort_keys=True))
+          if not all(results.values()):
+              raise SystemExit("Publishing identifier mismatch; no Store request made")
+          PY
       - name: Authenticate and verify the existing product without modifying submissions
         env:
           TENANT: ${{ secrets.AZURE_AD_TENANT_ID }}
@@ -21,4 +34,3 @@ jobs:
           PRODUCT: ${{ vars.MSSTORE_PRODUCT_ID }}
           IDENTITY: ${{ vars.MSSTORE_IDENTITY_JSON }}
         run: python3 scripts/verify_store_connection.py
-
